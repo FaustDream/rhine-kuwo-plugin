@@ -1,12 +1,12 @@
 # 酷我音乐插件（kuwo）— Rhine Music Database
 
-可直接通过客户端「插件管理 → 添加插件包」导入的 `.rhineplugin` 文件：`kuwo-0.3.0.rhineplugin`。
+可直接通过客户端「插件管理 → 添加插件包」导入的 `.rhineplugin` 文件：`kuwo-0.3.1.rhineplugin`。
 
 ## 能力范围
 
 - 扫码登录：酷我 App 扫码（`loginBegin` / `loginPoll` / `loginCancel` / `logout` / `account`），使用官方 `i.kuwo.cn/qrlogin/*` 接口，成功后持久化 `uid` / `sid` 凭据与昵称
 - 我的音乐（个人音乐）：
-  - `userPlaylists`：我的歌单列表（`nplserver.kuwo.cn/pl.svc?op=getlistbyuid`，备用 `pl3_getuserlists`）
+  - `userPlaylists`：我的歌单列表（以 `pl.svc?op=pl3_getuserlists` 原生云同步为主，Web 族 `getlistbyuid` 兜底；过滤 `hidden=1` 与系统类型）
   - `likedSongs` / `likedIDs` / `likedState`：「我喜欢」歌曲（自动定位 `type=MYFAVORITE` 系统歌单并用 `pl3_getlist` 读取曲目）
   - 个人自建 / 64 位大 ID 歌单详情自动走会话内 `pl3_getlist`，避免 Web 接口 32 位截断读到他人歌单
 - 搜索：歌曲 / 专辑 / 歌手 / 歌单，含搜索建议
@@ -21,7 +21,7 @@
 
 1. 打开 Rhine Music Database，进入「插件管理」。
 2. 选择「添加插件包」/ 导入 `.rhineplugin`，选中 `kuwo-0.3.0.rhineplugin`。
-3. 在确认页核对名称「酷我音乐」、发布者「Rhine Community」与版本 `0.3.0` 后确认安装（会覆盖已装旧版本）。
+3. 在确认页核对名称「酷我音乐」、发布者「Rhine Community」与版本 `0.3.1` 后确认安装（会覆盖已装旧版本）。
 4. 切换到「酷我音乐」来源，扫码登录后即可在「我的音乐」查看「喜欢的歌曲」和「我的歌单」。
 
 ## 目录
