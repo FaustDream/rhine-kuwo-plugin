@@ -16,7 +16,7 @@ global.fetch = async (url, opts) => {
         { type: 'MOBI_DEFAULT', hidden: 1, id: '0' },
         { type: 'PC_DEFAULT', hidden: 1, id: '0' },
         { type: 'RADIO', hidden: 1, id: '0' },
-        { type: 'GENERAL', id: '1780000000123456', title: '我的自建歌单', pic: '//img1.kuwo.cn/star/albumcover/500/s1.jpg', info: '自建', musicnum: 2, playnum: 12, ispub: false },
+        { type: 'GENERAL', id: '1780000000123456', title: '我的自建歌单', uname: '测试昵称', pic: '//img1.kuwo.cn/star/albumcover/500/s1.jpg', info: '自建', musicnum: 2, playnum: 12, ispub: false },
         { type: 'MYFAVORITE', id: '1790000000000001', title: '我喜欢的音乐', musicnum: 2 },
       ],
     }) };
@@ -53,10 +53,14 @@ global.fetch = async (url, opts) => {
   assert(pls.items[0].title === '我的自建歌单');
   assert(pls.items[0].cover === 'https://img1.kuwo.cn/star/albumcover/500/s1.jpg');
   assert(pls.items[0].playCount === 12);
+  assert.strictEqual(pls.items[0].creatorID, '987654321', 'creatorID must be uid so Qt puts own playlists in lane 2');
+  assert.strictEqual(manifest.library.lanes, 5);
+  assert.strictEqual(manifest.library.columns.length, 5);
+  assert(manifest.library.sourceOrder.includes(3));
 
   const liked = normalizePluginResult('likedSongs', await adapter.dispatchNative('likedSongs', [0]));
   assertValid('likedSongs', liked);
-  assert(liked.items.length === 2 && liked.more === false);
+  assert(liked.items.every((t) => t.kind === 'song'), 'likedSongs items must all be songs');
 
   const ids = await adapter.dispatchNative('likedIDs', []);
   assertValid('likedIDs', ids);

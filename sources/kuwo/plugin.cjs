@@ -1131,6 +1131,8 @@ class KuwoApi {
   }
 
   async userPlaylists(uid) {
+    const session = this.sessionAuth();
+    const ownerID = flex(uid) || (session && session.uid) || '';
     const { list } = await this.userPlaylistRaw(false);
     const items = [];
     for (const raw of list) {
@@ -1149,6 +1151,9 @@ class KuwoApi {
         listencnt: raw.playnum ?? raw.playcount ?? 0,
       });
       if (item) {
+        // Qt 用 creatorID == 当前账号 uid 判定「我的歌单」(lane 2) 与「收藏的歌单」(lane 3)；
+        // 填昵称会让自建歌单全部落到收藏栏，点击时被当成第三方歌单打开。
+        item.creatorID = ownerID || undefined;
         item.special = false;
         items.push(item);
       }

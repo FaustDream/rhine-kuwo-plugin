@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const ROOT = __dirname;
 const SRC = path.join(ROOT, 'sources', 'kuwo');
 const DIST = path.join(ROOT, 'dist', 'kuwo');
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const OUT = path.join(ROOT, 'kuwo-' + VERSION + '.rhineplugin');
 const RUNTIME_FILES = ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'sbom.cdx.json'];
 
@@ -194,10 +194,9 @@ function main() {
       ],
     },
     library: {
-      columns: ['搜索结果', '喜欢的歌曲', '我的歌单'],
-      lanes: 3,
-      visibleLanes: [0, 1, 2],
-      sourceOrder: [1, 2, 0],
+      columns: ['搜索结果', '喜欢的歌曲', '我的歌单', '收藏的歌单', '喜欢的专辑'],
+      lanes: 5,
+      sourceOrder: [1, 2, 3, 4, 0],
       likedModel: 'likedIDs',
     },
     search: { enabled: true, maxQueryLength: 60, suggest: true, parseLinks: false },
