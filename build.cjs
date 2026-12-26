@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const ROOT = __dirname;
 const SRC = path.join(ROOT, 'sources', 'kuwo');
 const DIST = path.join(ROOT, 'dist', 'kuwo');
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const OUT = path.join(ROOT, 'kuwo-' + VERSION + '.rhineplugin');
 const RUNTIME_FILES = ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'sbom.cdx.json'];
 

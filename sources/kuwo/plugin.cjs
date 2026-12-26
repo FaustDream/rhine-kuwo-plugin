@@ -18,6 +18,8 @@ const MOBI_ORIGIN = 'https://mobi.kuwo.cn';
 const MOBILE_ORIGIN = 'https://m.kuwo.cn';
 const LOGIN_ORIGIN = 'https://i.kuwo.cn';
 const LOGIN_REFERER = 'https://h5app.kuwo.cn/';
+const NATIVE_PROD = 'kwplayer_ar_12.2.2.0';
+const NATIVE_SOURCE = 'kwplayer_ar_12.2.2.0_newpcguanwangmobile.apk';
 const WEB_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const MOBILE_UA =
@@ -666,7 +668,7 @@ class KuwoApi {
           const found = list.find((item) => flex(item && (item.id ?? item.pid)) === id);
           if (found) {
             const pic = flex(found.pic || found.picurl || found.img);
-            meta = { ...found, id, name: found.title || found.name || '酷我歌单', pic: pic.startsWith('//') ? 'https:' + pic : pic, songnum: found.musicnum ?? 0 };
+            meta = { ...found, id, name: found.title || found.name || '酷我歌单', img: pic.startsWith('//') ? 'https:' + pic : pic, info: found.info || '', listencnt: found.playnum ?? 0 };
           }
         } catch {}
         const playlist = playlistEntity(meta);
@@ -990,8 +992,29 @@ class KuwoApi {
     return session;
   }
 
-  sessionCookieHeader(session) {
-    return 'userid=' + session.uid + '; sid=' + session.sid + '; loginSid=' + session.sid;
+  nativeCookieHeader(session) {
+    return 'user=0,ct=11,cv=12220,chid=newpcguanwangmobile,tmeAppID=kwplayer,loginUid=' + session.uid + ',loginSid=' + session.sid + ',appUid=0,rom=android';
+  }
+
+  nativeParams(session, op, extra) {
+    const params = new URLSearchParams({
+      op, uid: session.uid, sid: session.sid, encode: 'utf-8', plat: 'ar',
+      devid: '0', user: '0', imei: '0', prod: NATIVE_PROD, source: NATIVE_SOURCE,
+      corp: 'kuwo', locationid: '1', approval: 'false', city: '', province: '',
+      ttime: String(Date.now()), devicetype: 'android', allpay: '0', notrace: '1',
+      oaid: '', vipMode: '0',
+    });
+    for (const [key, value] of Object.entries(extra || {})) params.set(key, value);
+    return params.toString();
+  }
+
+  nativeHeaders(session) {
+    return {
+      'User-Agent': WEB_UA,
+      'Cookie': 'uid=' + session.uid + '; sid=' + session.sid + '; appuid=0; apiversion=52',
+      'Cookies': this.nativeCookieHeader(session),
+      'Referer': WEB_ORIGIN + '/',
+    };
   }
 
   async userPlaylistRaw(force) {
@@ -999,60 +1022,59 @@ class KuwoApi {
     const cached = userListCache.get(session.uid);
     if (!force && cached && Date.now() - cached.at < USER_CACHE_TTL_MS) return cached;
 
-    const params = new URLSearchParams({
-      op: 'getlistbyuid', bigid: '1', uid: session.uid, encode: 'utf8',
-      pn: '0', rn: '1000', loginUid: session.uid, loginSid: session.sid,
-      plat: 'ar', prod: 'kwplayer_ar', newver: '3',
-    });
     let list = null;
+    let authFailed = false;
+    // Primary: native cloud-sync directory (pl3_getuserlists). Web getlistbyuid
+    // often answers result=ok with an empty plist for cloud-synced accounts.
     try {
-      const text = await httpGet('https://nplserver.kuwo.cn/pl.svc?' + params.toString(), {
-        headers: {
-          'User-Agent': WEB_UA,
-          'Cookie': this.sessionCookieHeader(session),
-          'Referer': WEB_ORIGIN + '/',
-        },
+      const query = this.nativeParams(session, 'pl3_getuserlists', { recommend: '1' });
+      const text = await httpGet('https://nplserver.kuwo.cn/pl.svc?' + query, {
+        headers: this.nativeHeaders(session),
         timeoutMs: 15000,
       });
       const body = JSON.parse(text);
-      const reason = flex(body && (body.reason || body.msg));
-      if (reason === 'USER_INVALID') {
-        throw makeError(401, '酷我登录已失效，请重新扫码', { authExpired: true });
-      }
-      if (body && body.result === 'ok' && Array.isArray(body.plist)) {
-        list = body.plist;
+      const errcode = body && body.errcode !== undefined ? Number(body.errcode) : 0;
+      if (String(body && body.errcode) === '1000') authFailed = true;
+      const uidMatches = !body || !body.uid || flex(body.uid) === session.uid;
+      if (errcode === 0 && uidMatches && Array.isArray(body.plist)) {
+        list = body.plist.filter((item) => {
+          if (!item || typeof item !== 'object') return false;
+          const kind = flex(item.type);
+          if (kind !== 'GENERAL' && kind !== 'MYFAVORITE') return false;
+          if (Number(item.hidden || 0) !== 0) return false;
+          return flex(item.id) !== '0' && !!flex(item.id);
+        });
       }
     } catch (error) {
       if (error && error.code === 401) throw error;
     }
 
-    if (!list) {
-      const fallback = new URLSearchParams({
-        op: 'pl3_getuserlists', encode: 'utf-8', plat: 'pc', corp: 'kuwo',
-        uid: session.uid, sid: session.sid, devid: '0', prod: 'kwplayer_ar',
-        ttime: String(Date.now()), source: CAR_SOURCE,
+    if (!list && !authFailed) {
+      const params = new URLSearchParams({
+        op: 'getlistbyuid', bigid: '1', uid: session.uid, encode: 'utf8',
+        pn: '0', rn: '1000', loginUid: session.uid, loginSid: session.sid,
+        plat: 'ar', prod: 'kwplayer_ar', newver: '3',
       });
       try {
-        const text = await httpGet('https://nplserver.kuwo.cn/pl.svc?' + fallback.toString(), {
+        const text = await httpGet('https://nplserver.kuwo.cn/pl.svc?' + params.toString(), {
           headers: {
             'User-Agent': WEB_UA,
-            'Cookie': this.sessionCookieHeader(session),
-            'Cookies': 'loginUid=' + session.uid + ',loginSid=' + session.sid,
+            'Cookie': 'u'+'serid=' + session.uid + '; sid=' + session.sid + '; loginSid=' + session.sid,
             'Referer': WEB_ORIGIN + '/',
           },
           timeoutMs: 15000,
         });
         const body = JSON.parse(text);
-        if (body && Number(body.errcode) === 0 && Array.isArray(body.plist)) {
-          list = body.plist;
-        } else if (body && String(body.errcode) === '1000') {
-          throw makeError(401, '酷我登录已失效，请重新扫码', { authExpired: true });
-        }
+        if (flex(body && body.reason) === 'USER_INVALID') authFailed = true;
+        else if (body && body.result === 'ok' && Array.isArray(body.plist)) list = body.plist;
       } catch (error) {
         if (error && error.code === 401) throw error;
       }
     }
 
+    if (authFailed) {
+      throw makeError(401, '酷我登录已失效，请重新扫码', { authExpired: true });
+    }
     if (!list) {
       throw makeError(503, '酷我音乐歌单列表获取失败，请稍后重试', { retryable: true });
     }
@@ -1061,7 +1083,6 @@ class KuwoApi {
     if (userListCache.size > 8) userListCache.delete(userListCache.keys().next().value);
     return entry;
   }
-
   findFavoritePid(list) {
     for (const item of list || []) {
       if (flex(item && item.type) === 'MYFAVORITE') {
@@ -1073,18 +1094,9 @@ class KuwoApi {
 
   async userPlaylistTracksRaw(pid) {
     const session = this.requireSession();
-    const params = new URLSearchParams({
-      op: 'pl3_getlist', pid: flex(pid), sig: '0', encode: 'utf-8', plat: 'pc',
-      corp: 'kuwo', uid: session.uid, sid: session.sid, devid: '0',
-      prod: 'kwplayer_ar', ttime: String(Date.now()), source: CAR_SOURCE,
-    });
-    const text = await httpGet('https://nplserver.kuwo.cn/pl.svc?' + params.toString(), {
-      headers: {
-        'User-Agent': WEB_UA,
-        'Cookie': this.sessionCookieHeader(session),
-        'Cookies': 'loginUid=' + session.uid + ',loginSid=' + session.sid,
-        'Referer': WEB_ORIGIN + '/',
-      },
+    const query = this.nativeParams(session, 'pl3_getlist', { pid: flex(pid), sig: '0' });
+    const text = await httpGet('https://nplserver.kuwo.cn/pl.svc?' + query, {
+      headers: this.nativeHeaders(session),
       timeoutMs: 20000,
     });
     let body;
@@ -1120,10 +1132,10 @@ class KuwoApi {
         ...raw,
         id,
         name: raw.title || raw.name || raw.listname || '酷我歌单',
-        pic: pic.startsWith('//') ? 'https:' + pic : pic,
-        artist: raw.uname || raw.username || raw.creator || '',
-        songnum: raw.musicnum ?? raw.muiscnum ?? raw.songnum ?? 0,
-        playnum: raw.playnum ?? raw.playcount ?? 0,
+        img: pic.startsWith('//') ? 'https:' + pic : pic,
+        uname: raw.uname || raw.username || raw.creator || '',
+        info: raw.info || raw.desc || '',
+        listencnt: raw.playnum ?? raw.playcount ?? 0,
       });
       if (item) {
         item.special = false;
@@ -1132,7 +1144,6 @@ class KuwoApi {
     }
     return pageOf(items, list.length, items.length, false);
   }
-
   async likedTracksRaw() {
     const session = this.requireSession();
     const cached = likedCache.get(session.uid);

@@ -1,27 +1,35 @@
 const assert = require('node:assert');
-const path = require('node:path');
 const { create } = require('./dist/kuwo/plugin.cjs');
 const { assertValid, normalizePluginResult } = require('C:/Users/Lynn/AppData/Local/Programs/RhineMusicDatabase/resources/MusicBridge/plugins/sdk/models.cjs');
 
 const realFetch = global.fetch;
 let cookieJar = {};
+const seen = [];
 global.fetch = async (url, opts) => {
   const u = String(url);
-  if (u.includes('op=getlistbyuid')) {
+  seen.push(u);
+  if (u.includes('op=pl3_getuserlists')) {
     return { ok: true, status: 200, text: async () => JSON.stringify({
-      result: 'ok',
+      errcode: 0,
+      uid: '987654321',
       plist: [
-        { id: '1780000000123456', title: '我的自建歌单', type: 'NORMAL', pic: '//img1.kuwo.cn/star/albumcover/500/s1.jpg', musicnum: 2, playnum: 12, uname: '测试' },
-        { id: '1790000000000001', title: '我喜欢的音乐', type: 'MYFAVORITE', musicnum: 2 },
+        { type: 'MOBI_DEFAULT', hidden: 1, id: '0' },
+        { type: 'PC_DEFAULT', hidden: 1, id: '0' },
+        { type: 'RADIO', hidden: 1, id: '0' },
+        { type: 'GENERAL', id: '1780000000123456', title: '我的自建歌单', pic: '//img1.kuwo.cn/star/albumcover/500/s1.jpg', info: '自建', musicnum: 2, playnum: 12, ispub: false },
+        { type: 'MYFAVORITE', id: '1790000000000001', title: '我喜欢的音乐', musicnum: 2 },
       ],
     }) };
+  }
+  if (u.includes('op=getlistbyuid')) {
+    return { ok: true, status: 200, text: async () => JSON.stringify({ result: 'ok', plist: [] }) };
   }
   if (u.includes('op=pl3_getlist')) {
     return { ok: true, status: 200, text: async () => JSON.stringify({
       errcode: 0,
-      info: { musiclist: [
-        { rid: '228908', name: '晴天', artist: '周杰伦', album: '叶惠美', duration: 269, pic: 'https://img1.kuwo.cn/star/albumcover/500/s1.jpg' },
-        { rid: '228909', name: '七里香', artist: '周杰伦', album: '七里香', duration: 260 },
+      info: { total: 2, musiclist: [
+        { id: '228908', name: '晴天', artist: '周杰伦', album: '叶惠美', duration: 269, pic: 'https://img1.kuwo.cn/star/albumcover/500/s1.jpg' },
+        { id: '228909', name: '七里香', artist: '周杰伦', album: '七里香', duration: 260 },
       ] },
     }) };
   }
@@ -39,7 +47,12 @@ global.fetch = async (url, opts) => {
   cookieJar = { kuwo_loginUid: '987654321', kuwo_loginSid: 'sidvalue' };
   const pls = normalizePluginResult('userPlaylists', await adapter.dispatchNative('userPlaylists', ['987654321']));
   assertValid('userPlaylists', pls);
+  assert(seen.some((u) => u.includes('op=pl3_getuserlists')), 'pl3_getuserlists must be primary');
+  assert(!seen.some((u) => u.includes('op=getlistbyuid')), 'getlistbyuid must not be called when native succeeds');
   assert(pls.items.length === 1 && pls.items[0].id === '1780000000123456');
+  assert(pls.items[0].title === '我的自建歌单');
+  assert(pls.items[0].cover === 'https://img1.kuwo.cn/star/albumcover/500/s1.jpg');
+  assert(pls.items[0].playCount === 12);
 
   const liked = normalizePluginResult('likedSongs', await adapter.dispatchNative('likedSongs', [0]));
   assertValid('likedSongs', liked);
