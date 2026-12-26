@@ -110,6 +110,16 @@ function brief(label, msg, op) {
   }
   const lo = await call('/native/kuwo/logout', []);
   console.log('logout', JSON.stringify(lo.body));
+  const songRef = { provider: 'kuwo', kind: 'song', id: '228908', title: '晴天' };
+  const mvV = await call('/native/kuwo/mvVersions', [songRef]);
+  const versions = mvV.body?.value?.versions || [];
+  assertValid('mvVersions', mvV.body?.value);
+  console.log('mvVersions', 'OK versions=' + JSON.stringify(versions));
+  const mvU = await call('/native/kuwo/mv', [versions.length ? { ...songRef, videoID: versions[0].id } : songRef]);
+  const mvVal = mvU.body?.value;
+  console.log('mv', mvVal && /^https?:\/\//.test(mvVal.url) ? 'OK ' + JSON.stringify(mvVal) : 'FAIL ' + JSON.stringify(mvU.body));
+  const noMv = await call('/native/kuwo/mv', [{ provider: 'kuwo', kind: 'song', id: '1', title: '无 MV' }]);
+  console.log('mv no-assoc', JSON.stringify(noMv.body));
   child.kill();
   process.exit(0);
 })().catch((e) => { console.error('FATAL', e); child.kill(); process.exit(1); });

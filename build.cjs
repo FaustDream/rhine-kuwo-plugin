@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const ROOT = __dirname;
 const SRC = path.join(ROOT, 'sources', 'kuwo');
 const DIST = path.join(ROOT, 'dist', 'kuwo');
-const VERSION = '0.3.1';
+const VERSION = '0.4.0';
 const OUT = path.join(ROOT, 'kuwo-' + VERSION + '.rhineplugin');
 const RUNTIME_FILES = ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'sbom.cdx.json'];
 
@@ -157,7 +157,7 @@ function main() {
       userPlaylists: true,
       likedSongs: true,
       likedAlbums: false,
-      mv: false,
+      mv: true,
       officialPlayback: true,
       alternativeSource: false,
     },
@@ -181,6 +181,8 @@ function main() {
       likedSongs: true,
       likedIDs: true,
       likedState: true,
+      mv: true,
+      mvVersions: true,
     },
     quality: {
       default: 'hq',

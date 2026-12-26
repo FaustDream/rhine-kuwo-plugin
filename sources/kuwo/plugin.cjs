@@ -65,6 +65,7 @@ let sessionCache = { name: '', value: '', at: 0 };
 const loginSessions = new Set();
 const userListCache = new Map();
 const likedCache = new Map();
+const mvVidCache = new Map();
 const USER_CACHE_TTL_MS = 60000;
 
 function makeError(code, message, extra) {
@@ -269,7 +270,8 @@ async function httpGet(url, options) {
     const text = await response.text();
     if (!response.ok) {
       throw makeError(503, '酷我音乐接口暂时不可用（' + response.status + '）', {
-        retryable: response.status >= 500,
+        retryable: response.status >= 500 || response.status === 429,
+        ...(response.status === 429 ? { upstreamHttpStatus: 429, retryAfterMs: 600 } : {}),
       });
     }
     return text;
@@ -336,7 +338,16 @@ async function signedGet(url, referer, allowRetry) {
       'Secret': buildSecret(session.value, nonce),
     };
     headers['Cookie'] = session.name + '=' + session.value;
-    const text = await httpGet(target.toString(), { headers });
+    let text;
+    try {
+      text = await httpGet(target.toString(), { headers });
+    } catch (error) {
+      if (error && error.upstreamHttpStatus === 429 && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 650));
+        continue;
+      }
+      throw error;
+    }
     if (/the request is illegal/i.test(text)) {
       if (attempt === 0) {
         sessionCache = { name: '', value: '', at: 0 };
@@ -1207,6 +1218,54 @@ class KuwoApi {
     let nickname = flex(cookies.kuwo_nickname) || '酷我用户';
     try { nickname = decodeURIComponent(nickname); } catch {}
     return { uid: session.uid, nickname };
+  }
+
+  async associatedMvId(track) {
+    const explicit = flex(track && (track.videoID || track.mvid));
+    if (explicit) return explicit;
+    const rid = ridOf(track && track.id);
+    if (!rid) return '';
+    const cached = mvVidCache.get(rid);
+    if (cached && Date.now() - cached.at < 600000) return cached.vid;
+    const body = checkEnvelope(
+      await signedGet(WEB_ORIGIN + '/api/www/music/musicInfo?mid=' + rid + '&httpsStatus=1'),
+    );
+    const vid = flex(body.data && body.data.mvpayinfo && body.data.mvpayinfo.vid);
+    if (vid && vid !== '0') {
+      mvVidCache.set(rid, { at: Date.now(), vid });
+      if (mvVidCache.size > 128) mvVidCache.delete(mvVidCache.keys().next().value);
+      return vid;
+    }
+    return '';
+  }
+
+  async mvVersions(track) {
+    const vid = await this.associatedMvId(track);
+    if (!vid) return { versions: [] };
+    return { versions: [{ id: vid, title: '官方 MV' }] };
+  }
+
+  async mv(track) {
+    const vid = await this.associatedMvId(track);
+    if (!vid) return null;
+    const text = await httpGet(
+      'https://nmobi.kuwo.cn/mobi.s?f=web&type=get_url_by_vid&vid=' + encodeURIComponent(vid),
+      { headers: { 'User-Agent': WEB_UA, 'Referer': WEB_ORIGIN + '/' }, timeoutMs: 12000 },
+    );
+    const fields = {};
+    for (const line of text.split('\n')) {
+      const eq = line.indexOf('=');
+      if (eq > 0) fields[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+    }
+    const raw = flex(fields.url);
+    if (!/^https?:\/\//i.test(raw)) return null;
+    const resolution = 720;
+    return {
+      id: vid,
+      url: secureUrl(raw) || raw,
+      resolution,
+      availableResolutions: [resolution],
+    };
   }
 
   async capabilities() {
